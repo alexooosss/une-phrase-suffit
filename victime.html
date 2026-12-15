@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#000000">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<title>Notifications</title>
+<meta name="claude:search" content="Maquette d'écran verrouillé de téléphone sur fond noir. Au toucher, une première notification apparaît, puis des dizaines de notifications de messages et de publications s'empilent rapidement. Prototype d'interface pour un tournage.">
+<style>
+  :root {
+    --bg: #000;
+    --fg: #f2f2f2;
+    --muted: rgba(255,255,255,.55);
+    --card: rgba(38,38,40,.92);
+    --accent: #ffe14a;
+    --sans: -apple-system, "SF Pro Text", system-ui, "Segoe UI", Roboto, sans-serif;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; height: 100%; overflow: hidden;
+    background: var(--bg); color: var(--fg);
+    font-family: var(--sans);
+    overscroll-behavior: none;
+    user-select: none; -webkit-user-select: none;
+  }
+  body {
+    background: radial-gradient(120% 70% at 50% 0%, #17171a 0%, #000 70%);
+  }
+
+  /* Horloge d'écran verrouillé */
+  .clock {
+    position: absolute; left: 0; right: 0; top: max(56px, calc(env(safe-area-inset-top) + 36px));
+    text-align: center;
+    transition: transform .5s ease, opacity .5s ease;
+  }
+  .clock .date { font-size: 18px; font-weight: 500; color: rgba(255,255,255,.8); }
+  .clock .time { font-size: clamp(76px, 24vw, 104px); font-weight: 600; letter-spacing: -.02em; line-height: 1; margin-top: 4px; }
+  body.running .clock { transform: translateY(-14px) scale(.82); opacity: .85; }
+
+  .hint {
+    position: absolute; left: 0; right: 0; bottom: max(40px, env(safe-area-inset-bottom));
+    text-align: center; color: #333; font-size: 13px;
+  }
+  body.running .hint { display: none; }
+
+  /* Pile de notifications */
+  .stack {
+    position: absolute; left: 0; right: 0;
+    top: max(200px, calc(env(safe-area-inset-top) + 180px));
+    bottom: 0;
+    padding: 0 10px;
+    display: flex; flex-direction: column; gap: 8px;
+    overflow: hidden;
+    -webkit-mask-image: linear-gradient(#000 70%, transparent 98%);
+            mask-image: linear-gradient(#000 70%, transparent 98%);
+  }
+  .n {
+    flex: none;
+    display: flex; gap: 11px; align-items: flex-start;
+    background: var(--card);
+    -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px);
+    border-radius: 20px;
+    padding: 12px 14px;
+    animation: drop .38s cubic-bezier(.2,1.1,.3,1) both;
+  }
+  @keyframes drop {
+    from { opacity: 0; transform: translateY(-24px) scale(.96); }
+    to   { opacity: 1; transform: none; }
+  }
+  .ico {
+    flex: none; width: 38px; height: 38px; border-radius: 9px;
+    display: grid; place-items: center;
+  }
+  .ico svg { width: 22px; height: 22px; }
+  .ico.msg   { background: #34c759; color: #fff; }
+  .ico.pub   { background: linear-gradient(135deg, #ff7a59, #e0357a); color: #fff; }
+  .ico.alert { background: var(--accent); color: #111; }
+  .body { flex: 1; min-width: 0; }
+  .top { display: flex; align-items: baseline; gap: 8px; }
+  .who { font-weight: 600; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .when { margin-left: auto; flex: none; font-size: 13px; color: var(--muted); }
+  .txt { font-size: 15px; line-height: 1.3; margin-top: 1px; color: rgba(255,255,255,.92); }
+  .n.first { border: 1px solid rgba(255,225,74,.35); }
+  .n.first .who { font-size: 16px; white-space: normal; }
+  .n.first .txt { font-size: 16px; }
+
+  .reset {
+    position: absolute; top: max(10px, env(safe-area-inset-top)); right: 12px; z-index: 5;
+    background: none; border: 0; color: #2a2a2a;
+    font-size: 22px; padding: 8px; cursor: pointer;
+  }
+
+  @media (prefers-reduced-motion: reduce) { .n { animation: none; } }
+</style>
+</head>
+<body>
+
+<button class="reset" id="reset" type="button" aria-label="Recommencer">↺</button>
+
+<div class="clock" aria-hidden="true">
+  <div class="date" id="date"></div>
+  <div class="time" id="time"></div>
+</div>
+
+<div class="stack" id="stack" aria-live="polite"></div>
+<div class="hint">toucher pour démarrer</div>
+
+<script>
+{
+  // ---------- Réglages ----------
+  const FIRST_DURATION = 2000; // durée seule de la 1re notification (ms)
+  const INTERVAL = 500;        // délai entre chaque message (ms)
+  const VIBRATE = true;        // vibration à chaque notification (Android)
+
+  const FIRST = { t: 'alert', who: 'Vous avez été identifiée sur une photo', txt: 'Touchez pour voir la publication' };
+
+  // t : 'msg' = message (personne malintentionnée ou amie), 'pub' = activité sur la publication
+  const MESSAGES = [
+    { t: 'msg', who: 'Kévin',        txt: "ah t'es trop bonne" },
+    { t: 'msg', who: 'Léa',          txt: "meuf t'as vu ???" },
+    { t: 'pub', who: 'lucas_91',     txt: 'a republié votre photo' },
+    { t: 'msg', who: 'Mehdi',        txt: '🍆💦' },
+    { t: 'msg', who: 'Inès',         txt: 'ça va ?!' },
+    { t: 'pub', who: 'Publication',  txt: 'Votre photo a été commentée par 27 personnes' },
+    { t: 'msg', who: 'Tom',          txt: 'jte mettrais bien dans mon lit' },
+    { t: 'msg', who: 'Sarah',        txt: "c'est quoi cette photo ?" },
+    { t: 'msg', who: 'Jordan',       txt: '🍑' },
+    { t: 'pub', who: 'Publication',  txt: 'Votre photo a été likée par 140 personnes' },
+    { t: 'msg', who: 'Nico',         txt: "ah t'es trop bonne" },
+    { t: 'msg', who: 'Léa',          txt: 'réponds stp' },
+    { t: 'pub', who: 'enzo.r',       txt: 'a republié votre photo' },
+    { t: 'msg', who: 'Yanis',        txt: '🍆🍆' },
+    { t: 'msg', who: 'Camille',      txt: 'ça va ?!' },
+    { t: 'pub', who: 'Publication',  txt: 'Votre photo a été commentée par 58 personnes' },
+    { t: 'msg', who: 'Bastien',      txt: '🍑💦' },
+    { t: 'msg', who: 'Inès',         txt: "meuf t'as vu ???" },
+    { t: 'pub', who: 'Publication',  txt: 'Votre photo a été likée par 312 personnes' },
+    { t: 'msg', who: 'Kévin',        txt: 'jte mettrais bien dans mon lit' },
+    { t: 'msg', who: 'Sarah',        txt: 'appelle-moi' },
+    { t: 'pub', who: 'jade_off',     txt: 'a republié votre photo' },
+    { t: 'msg', who: 'Mehdi',        txt: "ah t'es trop bonne" },
+    { t: 'pub', who: 'Publication',  txt: 'Votre photo a été commentée par 146 personnes' },
+    { t: 'pub', who: 'Publication',  txt: 'Votre photo a été likée par 980 personnes' }
+  ];
+
+  const ICONS = {
+    msg:   '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 3C6.5 3 2 6.8 2 11.5c0 2.6 1.4 4.9 3.6 6.5L5 21.5l3.9-2.1c1 .3 2 .4 3.1.4 5.5 0 10-3.8 10-8.5S17.5 3 12 3z"/></svg>',
+    pub:   '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor"/></svg>',
+    alert: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>'
+  };
+
+  const stack = document.getElementById('stack');
+  let timers = [], running = false;
+
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+
+  function notify(m, extra) {
+    const el = document.createElement('div');
+    el.className = 'n' + (extra ? ' ' + extra : '');
+    el.innerHTML =
+      '<div class="ico ' + m.t + '">' + ICONS[m.t] + '</div>' +
+      '<div class="body"><div class="top"><span class="who">' + esc(m.who) + '</span><span class="when">maintenant</span></div>' +
+      '<div class="txt">' + esc(m.txt) + '</div></div>';
+    stack.prepend(el);               // la plus récente en haut
+    while (stack.children.length > 30) stack.lastChild.remove();
+    if (VIBRATE && navigator.vibrate) { try { navigator.vibrate(30); } catch (e) {} }
+  }
+
+  function start() {
+    if (running) return;
+    running = true;
+    document.body.classList.add('running');
+    notify(FIRST, 'first');
+    MESSAGES.forEach((m, i) => {
+      timers.push(setTimeout(() => notify(m), FIRST_DURATION + i * INTERVAL));
+    });
+  }
+
+  function reset() {
+    timers.forEach(clearTimeout); timers = [];
+    stack.innerHTML = '';
+    running = false;
+    document.body.classList.remove('running');
+  }
+
+  document.body.addEventListener('click', e => {
+    if (e.target.closest('#reset')) return;
+    start();
+  });
+  document.getElementById('reset').addEventListener('click', reset);
+
+  // Horloge réelle
+  function tick() {
+    const d = new Date();
+    document.getElementById('time').textContent =
+      d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+    const s = d.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
+    document.getElementById('date').textContent = s.charAt(0).toUpperCase() + s.slice(1);
+  }
+  tick(); setInterval(tick, 10000);
+}
+</script>
+</body>
+</html>
