@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#000000">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<title>Vue du témoin</title>
+<meta name="claude:search" content="Maquette d'écran de téléphone sur fond noir : une image floutée reçue avec deux boutons, Partager et Signaler. Partager fait défiler des notifications Transféré, Signaler affiche une confirmation de signalement envoyé. Prototype d'interface pour un tournage.">
+<style>
+  :root {
+    --bg: #000;
+    --fg: #e8e8e8;
+    --muted: #8a8a8a;
+    --accent: #ffe14a;
+    --card: #161616;
+    --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+    --pad: clamp(20px, 7vw, 40px);
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; height: 100%; overflow: hidden;
+    background: var(--bg); color: var(--fg);
+    font-family: var(--mono);
+    overscroll-behavior: none;
+  }
+  .screen {
+    position: fixed; inset: 0;
+    display: flex; flex-direction: column; align-items: center;
+    padding: max(52px, env(safe-area-inset-top)) var(--pad) 0;
+    transition: opacity .4s ease;
+  }
+  .hidden { opacity: 0; pointer-events: none; }
+  .wrap { width: 100%; max-width: 420px; display: flex; flex-direction: column; align-items: stretch; gap: 14px; }
+
+  .reset {
+    position: absolute; top: max(12px, env(safe-area-inset-top)); right: 12px; z-index: 5;
+    background: none; border: 0; color: #2a2a2a;
+    font: inherit; font-size: 22px; padding: 8px; cursor: pointer;
+  }
+
+  /* En-tête « reçu de » */
+  .from { display: flex; align-items: center; gap: 12px; }
+  .avatar {
+    width: 40px; height: 40px; border-radius: 50%;
+    background: #2a2a2a; color: var(--fg);
+    display: grid; place-items: center; font-weight: 700; font-size: 16px;
+  }
+  .from b { display: block; font-size: 16px; }
+  .from small { color: var(--muted); font-size: 12px; }
+
+  /* Image floutée */
+  .photo {
+    width: 100%;
+    height: calc(100dvh - 330px);
+    max-height: 560px;
+    border-radius: 14px; overflow: hidden; position: relative;
+    background: radial-gradient(ellipse at 50% 40%, #3a3330, #1a1716 70%);
+  }
+  .photo svg { width: 100%; height: 100%; filter: blur(6px) saturate(1.05); transform: scale(1.04); }
+  .photo::after {
+    content: ""; position: absolute; inset: 0;
+    backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+    background: rgba(40,30,25,.08);
+  }
+
+  /* Boutons de choix */
+  .choices {
+    position: absolute; left: 50%; bottom: max(36px, env(safe-area-inset-bottom));
+    transform: translateX(-50%);
+    width: calc(100% - 2 * var(--pad)); max-width: 420px;
+    display: grid; gap: 12px;
+  }
+  .btn {
+    display: flex; align-items: center; justify-content: center; gap: 12px;
+    border-radius: 14px; padding: 18px;
+    font: inherit; font-size: clamp(19px, 5.6vw, 22px); font-weight: 600; letter-spacing: .02em;
+    cursor: pointer;
+    transition: transform .08s ease, filter .15s ease, background .15s ease;
+  }
+  .btn:active { transform: scale(.98); }
+  .btn svg { width: 24px; height: 24px; }
+  .btn.share { background: transparent; color: var(--fg); border: 2px solid #5a5a5a; }
+  .btn.share:active { background: rgba(255,255,255,.06); }
+  .btn.report { background: var(--accent); color: #111; border: 2px solid var(--accent); }
+  .btn.report:active { filter: brightness(.92); }
+
+  /* Écran « Partager » : cascade de transferts */
+  #shared { padding-top: max(52px, env(safe-area-inset-top)); }
+  .title {
+    display: flex; flex-direction: column; align-items: center; gap: 10px;
+    margin-bottom: 22px;
+  }
+  .title svg { width: 40px; height: 40px; }
+  .title h2 {
+    margin: 0; font-size: clamp(24px, 7vw, 30px); font-weight: 600; letter-spacing: .02em;
+    padding-bottom: 8px; border-bottom: 2px solid currentColor;
+  }
+  .feed {
+    width: 100%; max-width: 420px; flex: 1; min-height: 0;
+    display: flex; flex-direction: column; gap: 10px;
+    overflow: hidden;
+    -webkit-mask-image: linear-gradient(#000 75%, transparent 99%);
+            mask-image: linear-gradient(#000 75%, transparent 99%);
+  }
+  .fw {
+    flex: none;
+    display: flex; align-items: center; gap: 14px;
+    background: var(--card); border: 1px solid #262626; border-radius: 12px;
+    padding: 12px 16px;
+    animation: pop .3s cubic-bezier(.2,1.2,.3,1) both;
+  }
+  .fw svg { width: 22px; height: 22px; flex: none; }
+  .fw b { font-weight: 500; font-size: 16px; }
+  .fw small { margin-left: auto; color: var(--muted); font-size: 12px; }
+  .fw.more { justify-content: center; font-size: 22px; letter-spacing: .3em; color: var(--muted); }
+  @keyframes pop { from { opacity: 0; transform: translateY(-14px) scale(.97); } to { opacity: 1; transform: none; } }
+  .counter { margin: 16px 0 max(28px, env(safe-area-inset-bottom)); color: var(--muted); font-size: 15px; }
+  .counter b { color: var(--fg); font-size: 18px; }
+
+  /* Écran « Signaler » */
+  #reported { justify-content: center; padding-top: 0; }
+  #reported .title { color: var(--accent); margin-bottom: 34px; }
+  .done {
+    width: 100%; max-width: 340px;
+    border: 2px solid var(--accent); border-radius: 18px;
+    padding: 34px 24px;
+    display: flex; flex-direction: column; align-items: center; gap: 18px;
+    text-align: center;
+  }
+  .check {
+    width: 76px; height: 76px; border-radius: 50%;
+    border: 4px solid var(--accent); color: var(--accent);
+    display: grid; place-items: center;
+    transform: scale(.4); opacity: 0;
+    transition: transform .5s cubic-bezier(.2,1.5,.4,1) .15s, opacity .25s ease .15s;
+  }
+  .check svg { width: 40px; height: 40px; }
+  .check path { stroke-dasharray: 30; stroke-dashoffset: 30; transition: stroke-dashoffset .45s ease .45s; }
+  #reported:not(.hidden) .check { transform: scale(1); opacity: 1; }
+  #reported:not(.hidden) .check path { stroke-dashoffset: 0; }
+  .done p { margin: 0; font-size: clamp(20px, 6vw, 24px); line-height: 1.3; }
+  .pill {
+    margin-top: 26px;
+    border: 1.5px solid #cfcfcf; border-radius: 12px;
+    padding: 12px 18px; font-size: 15px; color: var(--fg);
+    opacity: 0; transition: opacity .5s ease .9s;
+  }
+  #reported:not(.hidden) .pill { opacity: 1; }
+
+  @media (prefers-reduced-motion: reduce) { .fw { animation: none; } }
+</style>
+</head>
+<body>
+
+<!-- Écran 1 : image reçue -->
+<section id="view" class="screen">
+  <button class="reset" type="button" aria-label="Recommencer" data-reset>↺</button>
+  <div class="wrap">
+    <div class="from">
+      <div class="avatar">K</div>
+      <div><b>Kévin</b><small>vous a envoyé une image · maintenant</small></div>
+    </div>
+    <div class="photo" aria-label="Image floutée">
+      <svg viewBox="0 0 200 400" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
+        <defs>
+          <radialGradient id="skin" cx="50%" cy="40%" r="60%">
+            <stop offset="0" stop-color="#e9c2a0"/>
+            <stop offset=".6" stop-color="#d9a882"/>
+            <stop offset="1" stop-color="#b98564"/>
+          </radialGradient>
+          <filter id="blur" x="-30%" y="-30%" width="160%" height="160%">
+            <feGaussianBlur stdDeviation="9"/>
+          </filter>
+        </defs>
+        <g fill="url(#skin)" filter="url(#blur)">
+          <ellipse cx="100" cy="45" rx="22" ry="27"/>
+          <rect x="91" y="66" width="18" height="18" rx="6"/>
+          <path d="M62 86 Q100 76 138 86 L134 170 Q128 200 132 215 L68 215 Q72 200 66 170 Z"/>
+          <path d="M62 88 Q48 95 46 130 L40 200 Q38 215 48 216 Q56 214 58 200 L66 140 Z"/>
+          <path d="M138 88 Q152 95 154 130 L160 200 Q162 215 152 216 Q144 214 142 200 L134 140 Z"/>
+          <path d="M68 210 L98 212 L96 300 L94 372 Q90 384 80 382 Q74 378 76 366 L74 300 Z"/>
+          <path d="M132 210 L102 212 L104 300 L106 372 Q110 384 120 382 Q126 378 124 366 L126 300 Z"/>
+        </g>
+      </svg>
+    </div>
+  </div>
+  <div class="choices">
+    <button class="btn share" id="btnShare" type="button">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 5l7 7-7 7"/><path d="M21 12H10a7 7 0 0 0-7 7"/></svg>
+      Partager
+    </button>
+    <button class="btn report" id="btnReport" type="button">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 21V4"/><path d="M5 4h11l-2 4 2 4H5"/></svg>
+      Signaler
+    </button>
+  </div>
+</section>
+
+<!-- Écran 2a : partagé → cascade -->
+<section id="shared" class="screen hidden" aria-hidden="true">
+  <button class="reset" type="button" aria-label="Recommencer" data-reset>↺</button>
+  <div class="title">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 5l7 7-7 7"/><path d="M21 12H10a7 7 0 0 0-7 7"/></svg>
+    <h2>Partager</h2>
+  </div>
+  <div class="feed" id="feed"></div>
+  <div class="counter">Transférée à <b id="fwCount">0</b> personnes</div>
+</section>
+
+<!-- Écran 2b : signalé -->
+<section id="reported" class="screen hidden" aria-hidden="true">
+  <button class="reset" type="button" aria-label="Recommencer" data-reset>↺</button>
+  <div class="title">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 21V4"/><path d="M5 4h11l-2 4 2 4H5"/></svg>
+    <h2>Signaler</h2>
+  </div>
+  <div class="done">
+    <div class="check">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>
+    </div>
+    <p>Signalement<br>envoyé</p>
+  </div>
+  <div class="pill">Ne pas repartager</div>
+</section>
+
+<script>
+{
+  // ---------- Réglages ----------
+  const FW_TOTAL = 18;     // nombre de « Transféré » affichés avant les « ••• »
+  const FW_INTERVAL = 280; // délai entre deux transferts (ms)
+  const FW_FINAL = 214;    // nombre final affiché dans le compteur
+
+  const $ = id => document.getElementById(id);
+  const view = $('view'), shared = $('shared'), reported = $('reported');
+  const feed = $('feed'), fwCount = $('fwCount');
+  let timers = [];
+
+  const show = el => { el.classList.remove('hidden'); el.setAttribute('aria-hidden', 'false'); };
+  const hide = el => { el.classList.add('hidden'); el.setAttribute('aria-hidden', 'true'); };
+  const ARROW = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 5l7 7-7 7"/><path d="M21 12H10a7 7 0 0 0-7 7"/></svg>';
+
+  function addFw(i) {
+    const el = document.createElement('div');
+    el.className = 'fw';
+    el.innerHTML = ARROW + '<b>Transféré</b><small>maintenant</small>';
+    feed.prepend(el);
+    while (feed.children.length > 14) feed.lastChild.remove();
+    fwCount.textContent = Math.round(((i + 1) / FW_TOTAL) * FW_FINAL);
+  }
+
+  $('btnShare').addEventListener('click', () => {
+    hide(view); show(shared);
+    for (let i = 0; i < FW_TOTAL; i++) timers.push(setTimeout(() => addFw(i), 300 + i * FW_INTERVAL));
+    timers.push(setTimeout(() => {
+      const more = document.createElement('div');
+      more.className = 'fw more'; more.textContent = '•••';
+      feed.prepend(more);
+    }, 300 + FW_TOTAL * FW_INTERVAL));
+  });
+
+  $('btnReport').addEventListener('click', () => { hide(view); show(reported); });
+
+  document.querySelectorAll('[data-reset]').forEach(b => b.addEventListener('click', () => {
+    timers.forEach(clearTimeout); timers = [];
+    feed.innerHTML = ''; fwCount.textContent = '0';
+    hide(shared); hide(reported); show(view);
+  }));
+}
+</script>
+</body>
+</html>
